@@ -17,6 +17,12 @@ internal sealed class GetCrmLeadsQueryValidator : AbstractValidator<GetCrmLeadsQ
         RuleFor(x => x.PageSize).InclusiveBetween(1, 200);
         RuleFor(x => x.Status).IsInEnum();
         RuleFor(x => x.Search).MaximumLength(200);
+        RuleForEach(x => x.Statuses).IsInEnum();
+        RuleFor(x => x.Statuses).Must(s => s is null || s.Count <= 5);
+        RuleFor(x => x.Source).IsInEnum();
+        RuleFor(x => x.Sector).IsInEnum();
+        RuleFor(x => x).Must(x => !(x.Unassigned && x.OwnerId is not null))
+            .WithMessage("Filter by an owner or by unassigned, not both.");
     }
 }
 
@@ -27,33 +33,43 @@ internal sealed class GetCrmLeadsQueryHandler(CrmDbContext db)
     {
         IQueryable<CrmLead> leads = db.CrmLeads.AsNoTracking();
 
+        // CRM-R1: `status` (one) and `statuses` (any of) both narrow; sent together they must both hold.
         if (query.Status is { } status)
         {
             LeadStatus domainStatus = CrmEnumMapping.ToDomain(status);
             leads = leads.Where(l => l.Status == domainStatus);
         }
 
-        leads = LeadFilters.Apply(leads, query.OwnerId, query.Search);
+        if (query.Statuses is { Count: > 0 } statuses)
+        {
+            var domainStatuses = statuses.Select(CrmEnumMapping.ToDomain).Distinct().ToList();
+            leads = leads.Where(l => domainStatuses.Contains(l.Status));
+        }
+
+        leads = LeadFilters.Apply(leads, db, query.Filter);
 
         int totalCount = await leads.CountAsync(ct);
 
-        List<CrmLeadResponse> items = await leads
+        List<LeadRow> rows = await leads
             .OrderByDescending(l => l.CreatedAtUtc)
             .ThenBy(l => l.Id)
             .Skip((query.PageNumber - 1) * query.PageSize)
             .Take(query.PageSize)
-            .Select(l => new CrmLeadResponse(
-                l.Id, l.FirstName, l.LastName, l.Email, l.Phone, CrmEnumMapping.ToContracts(l.Source),
-                CrmEnumMapping.ToContracts(l.Status), l.OwnerId, l.Notes, l.ConvertedClientId, l.ConvertedAtUtc))
+            .WithIntake(db)
             .ToListAsync(ct);
 
-        return new PagedResult<CrmLeadResponse>(items, query.PageNumber, query.PageSize, totalCount);
+        return new PagedResult<CrmLeadResponse>(
+            rows.Select(r => r.ToResponse()).ToList(), query.PageNumber, query.PageSize, totalCount);
     }
 }
 
 internal sealed class GetCrmLeadStatusCountsQueryValidator : AbstractValidator<GetCrmLeadStatusCountsQuery>
 {
-    public GetCrmLeadStatusCountsQueryValidator() => RuleFor(x => x.Search).MaximumLength(200);
+    public GetCrmLeadStatusCountsQueryValidator()
+    {
+        RuleFor(x => x.Search).MaximumLength(200);
+        RuleFor(x => x.EffectiveFilter.Search).MaximumLength(200);
+    }
 }
 
 /// <summary>One <c>GROUP BY</c> over the same owner and search filters as the paged list
@@ -63,7 +79,7 @@ internal sealed class GetCrmLeadStatusCountsQueryHandler(CrmDbContext db)
 {
     public async Task<Result<CrmLeadStatusCountsResponse>> HandleAsync(GetCrmLeadStatusCountsQuery query, CancellationToken ct = default)
     {
-        Dictionary<LeadStatus, int> counts = await LeadFilters.Apply(db.CrmLeads.AsNoTracking(), query.OwnerId, query.Search)
+        Dictionary<LeadStatus, int> counts = await LeadFilters.Apply(db.CrmLeads.AsNoTracking(), db, query.EffectiveFilter)
             .GroupBy(l => l.Status)
             .Select(g => new { Status = g.Key, Count = g.Count() })
             .ToDictionaryAsync(g => g.Status, g => g.Count, ct);
@@ -83,13 +99,42 @@ internal sealed class GetCrmLeadStatusCountsQueryHandler(CrmDbContext db)
 /// literally.</summary>
 internal static class LeadFilters
 {
-    public static IQueryable<CrmLead> Apply(IQueryable<CrmLead> leads, Guid? ownerId, string? search)
+    public static IQueryable<CrmLead> Apply(IQueryable<CrmLead> leads, CrmDbContext db, LeadListFilter filter)
     {
-        if (ownerId is { } owner)
+        if (filter.OwnerId is { } owner)
         {
             leads = leads.Where(l => l.OwnerId == owner);
         }
 
+        if (filter.Unassigned)
+        {
+            leads = leads.Where(l => l.OwnerId == null);
+        }
+
+        if (filter.Source is { } source)
+        {
+            LeadSource domainSource = CrmEnumMapping.ToDomain(source);
+            leads = leads.Where(l => l.Source == domainSource);
+        }
+
+        if (filter.Sector is { } sector)
+        {
+            Domain.ProjectSector domainSector = CrmEnumMapping.ToDomain(sector);
+            leads = leads.Where(l => db.CrmLeadIntakes.Any(i => i.LeadId == l.Id && i.Sector == domainSector));
+        }
+
+        if (filter.FollowUpDueBeforeUtc is { } due)
+        {
+            leads = leads.Where(l => l.NextFollowUpAtUtc != null && l.NextFollowUpAtUtc <= due
+                && l.Status != LeadStatus.Converted && l.Status != LeadStatus.Unqualified);
+        }
+
+        if (filter.ConvertedClientId is { } clientId)
+        {
+            leads = leads.Where(l => l.ConvertedClientId == clientId);
+        }
+
+        string? search = filter.Search;
         if (!string.IsNullOrWhiteSpace(search))
         {
             string pattern = $"%{EscapeLike(search.Trim())}%";

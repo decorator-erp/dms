@@ -119,6 +119,8 @@ public sealed class LeadConvertWizardFlowTests(ApiFixture fixture)
         Guid siteId = (await Json(siteResponse)).GetProperty("siteId").GetGuid();
 
         // 5. The lead, last.
+        // CRM-R1: only a qualified lead converts.
+        await ExpectAsync(HttpStatusCode.NoContent, await office.PutAsJsonAsync($"/api/crm/leads/{leadId}/status", new { Status = 3 }));
         HttpResponseMessage converted = await office.PostAsJsonAsync($"/api/crm/leads/{leadId}/convert", new { ExistingClientId = clientId });
         await ExpectAsync(HttpStatusCode.OK, converted);
 

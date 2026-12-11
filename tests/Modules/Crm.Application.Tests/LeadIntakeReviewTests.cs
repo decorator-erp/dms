@@ -26,9 +26,21 @@ public sealed partial class LeadIntakeReviewTests(CrmApplicationFixture fixture,
         return clientId;
     }
 
-    private static Task<Result<Guid>> ConvertAsync(IServiceProvider sp, Guid leadId, Guid clientId) =>
-        sp.GetRequiredService<ICommandHandler<ConvertCrmLeadCommand, Guid>>()
+    /// <summary>CRM-R1: only a qualified lead converts, so a New or Contacted lead is qualified first — with one
+    /// idempotent UPDATE, not the status command, so parallel converts of one lead don't race on it.</summary>
+    private static async Task<Result<Guid>> ConvertAsync(IServiceProvider sp, Guid leadId, Guid clientId)
+    {
+        CrmDbContext db = sp.GetRequiredService<CrmDbContext>();
+        await db.Database.ExecuteSqlAsync(
+            $"UPDATE crm.crm_leads SET \"Status\" = 3 WHERE \"Id\" = {leadId} AND \"Status\" IN (1, 2)");
+        foreach (Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry<Domain.CrmLead> tracked in db.ChangeTracker.Entries<Domain.CrmLead>().Where(e => e.Entity.Id == leadId).ToList())
+        {
+            await tracked.ReloadAsync();
+        }
+
+        return await sp.GetRequiredService<ICommandHandler<ConvertCrmLeadCommand, Guid>>()
             .HandleAsync(new ConvertCrmLeadCommand(leadId, clientId, CrmTestAccess.Office(sp)));
+    }
 
     private async Task<int> CountLeadConvertedEventsAsync(Guid leadId)
     {

@@ -12,6 +12,7 @@ internal static class CrmLeadValidationRules
     public const int EmailMaxLength = 256;
     public const int PhoneMaxLength = 32;
     public const int NotesMaxLength = 2000;
+    public const int LostReasonMaxLength = 500;
 
     public static IRuleBuilderOptions<T, string> LeadName<T>(this IRuleBuilder<T, string> rule) =>
         rule.NotEmpty().MaximumLength(NameMaxLength);

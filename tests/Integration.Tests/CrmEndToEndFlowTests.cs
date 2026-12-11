@@ -84,6 +84,8 @@ public sealed class CrmEndToEndFlowTests(ApiFixture fixture)
             UnitAddress = "Flat 4, 1 Flow Rd",
             AreaSqm = 120m,
         }));
+        // CRM-R1: only a qualified lead converts.
+        await ExpectAsync(HttpStatusCode.NoContent, await office.PutAsJsonAsync($"/api/crm/leads/{leadId}/status", new { Status = 3 }));
         HttpResponseMessage converted = await office.PostAsJsonAsync($"/api/crm/leads/{leadId}/convert", new { ExistingClientId = clientId });
         await ExpectAsync(HttpStatusCode.OK, converted);
         Assert.Equal(clientId, (await Json(converted)).GetProperty("clientId").GetGuid());

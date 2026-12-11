@@ -15,6 +15,7 @@ internal sealed class ChangeCrmLeadStatusCommandValidator : AbstractValidator<Ch
 
         // Conversion happens only through the convert operation, which links the client back.
         RuleFor(x => x.Status).IsInEnum().NotEqual(Contracts.LeadStatus.Converted);
+        RuleFor(x => x.LostReason).MaximumLength(CrmLeadValidationRules.LostReasonMaxLength);
     }
 }
 
@@ -28,11 +29,15 @@ internal sealed class ChangeCrmLeadStatusCommandHandler(CrmDbContext db) : IComm
             return CrmLeadErrors.NotFound;
         }
 
-        Result result = lead.ChangeStatus(CrmEnumMapping.ToDomain(command.Status));
+        LeadStatus from = lead.Status;
+        Result result = lead.ChangeStatus(CrmEnumMapping.ToDomain(command.Status), command.LostReason);
         if (result.IsFailure)
         {
             return result;
         }
+
+        // CRM-R1: every status change lands in the lead's history.
+        db.CrmLeadActivities.Add(CrmLeadActivity.StatusChanged(lead.Id, from, lead.Status, lead.LostReason, command.ActorEmployeeId));
 
         return await LeadWrites.SaveAsync(db, ct);
     }
