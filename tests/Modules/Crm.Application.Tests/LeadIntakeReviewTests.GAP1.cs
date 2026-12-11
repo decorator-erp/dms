@@ -94,7 +94,7 @@ public sealed partial class LeadIntakeReviewTests
 
     private static async Task ChangeStatusAsync(IServiceProvider sp, Guid leadId, LeadStatus status) =>
         Assert.True((await sp.GetRequiredService<ICommandHandler<ChangeCrmLeadStatusCommand>>()
-            .HandleAsync(new ChangeCrmLeadStatusCommand(leadId, status))).IsSuccess);
+            .HandleAsync(new ChangeCrmLeadStatusCommand(leadId, status, LostReason: "no budget"))).IsSuccess);
 
     private static async Task<CrmLeadStatusCountsResponse> CountsAsync(IServiceProvider sp, GetCrmLeadStatusCountsQuery query)
     {

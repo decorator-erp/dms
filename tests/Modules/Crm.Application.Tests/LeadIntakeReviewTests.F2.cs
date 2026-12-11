@@ -25,6 +25,7 @@ public sealed partial class LeadIntakeReviewTests
         CrmDbContext db = converting.ServiceProvider.GetRequiredService<CrmDbContext>();
         await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync();
         CrmLead lead = await db.CrmLeads.SingleAsync(l => l.Id == leadId);
+        Assert.True(lead.ChangeStatus(LeadStatus.Qualified).IsSuccess); // CRM-R1: only a qualified lead converts.
         Assert.True(lead.Convert(clientId).IsSuccess);
         await db.SaveChangesAsync();
 

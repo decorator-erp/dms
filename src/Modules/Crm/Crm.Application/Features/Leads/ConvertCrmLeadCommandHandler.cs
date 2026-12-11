@@ -17,6 +17,7 @@ internal sealed class ConvertCrmLeadCommandValidator : AbstractValidator<Convert
     {
         RuleFor(x => x.LeadId).NotEmpty();
         RuleFor(x => x.ExistingClientId).NotEmpty();
+        RuleFor(x => x.ProjectId).NotEqual(Guid.Empty);
     }
 }
 
@@ -79,7 +80,7 @@ internal sealed class ConvertCrmLeadCommandHandler(CrmDbContext db) : ICommandHa
             return Result.Failure<Guid>(ClientErrors.NotFound);
         }
 
-        Result convertResult = lead.Convert(command.ExistingClientId);
+        Result convertResult = lead.Convert(command.ExistingClientId, projectId: command.ProjectId);
         if (convertResult.IsFailure)
         {
             return Result.Failure<Guid>(convertResult.Error);
@@ -93,8 +94,10 @@ internal sealed class ConvertCrmLeadCommandHandler(CrmDbContext db) : ICommandHa
             client.FillBlanksFromIntake(intake.JobTitle, intake.ClientAddress);
         }
 
+        db.CrmLeadActivities.Add(CrmLeadActivity.Converted(lead.Id, command.ActorEmployeeId));
+
         db.Outbox().Enqueue(new LeadConvertedIntegrationEvent(
-            Guid.NewGuid(), lead.Id, client.Id, DateTimeOffset.UtcNow));
+            Guid.NewGuid(), lead.Id, client.Id, DateTimeOffset.UtcNow, lead.ConvertedProjectId));
 
         Result saved = await LeadWrites.SaveAsync(db, ct);
         if (saved.IsFailure)

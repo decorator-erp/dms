@@ -309,3 +309,15 @@ public enum PortalShareKind
     Stage = 4,
     Task = 5,
 }
+
+/// <summary>CRM-R1: what a lead activity row records. Note, Call and Meeting are logged by people; the rest are
+/// written by the lead's own commands.</summary>
+public enum LeadActivityKind
+{
+    Note = 1,
+    Call = 2,
+    Meeting = 3,
+    StatusChanged = 4,
+    FollowUpSet = 5,
+    Converted = 6,
+}

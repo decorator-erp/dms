@@ -33,5 +33,10 @@ internal sealed class CrmLeadConfiguration : IEntityTypeConfiguration<CrmLead>
         builder.HasIndex(l => l.ConvertedClientId).HasFilter("\"ConvertedClientId\" IS NOT NULL");
 
         builder.HasIndex(l => l.Status);
+
+        // CRM-R1.
+        builder.Property(l => l.LostReason).HasMaxLength(500);
+        builder.HasIndex(l => l.NextFollowUpAtUtc).HasFilter("\"NextFollowUpAtUtc\" IS NOT NULL");
+        builder.Property(l => l.ConversionScopeConfirmed).HasDefaultValue(false);
     }
 }

@@ -1078,10 +1078,27 @@ namespace Crm.Infrastructure.Persistence.Migrations.InitialCrm
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("ConversionClientId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ConversionProjectId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("ConversionScopeConfirmed")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<Guid?>("ConversionSiteId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTime?>("ConvertedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<Guid?>("ConvertedClientId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ConvertedProjectId")
                         .HasColumnType("uuid");
 
                     b.Property<DateTime>("CreatedAtUtc")
@@ -1103,6 +1120,13 @@ namespace Crm.Infrastructure.Persistence.Migrations.InitialCrm
                         .IsRequired()
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)");
+
+                    b.Property<string>("LostReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTime?>("NextFollowUpAtUtc")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Notes")
                         .HasMaxLength(2000)
@@ -1135,11 +1159,57 @@ namespace Crm.Infrastructure.Persistence.Migrations.InitialCrm
                     b.HasIndex("ConvertedClientId")
                         .HasFilter("\"ConvertedClientId\" IS NOT NULL");
 
+                    b.HasIndex("NextFollowUpAtUtc")
+                        .HasFilter("\"NextFollowUpAtUtc\" IS NOT NULL");
+
                     b.HasIndex("OwnerId");
 
                     b.HasIndex("Status");
 
                     b.ToTable("crm_leads", "crm");
+                });
+
+            modelBuilder.Entity("Crm.Domain.CrmLeadActivity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ActorEmployeeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Body")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("FollowUpAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("FromStatus")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("LeadId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("ToStatus")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LeadId", "CreatedAtUtc");
+
+                    b.ToTable("crm_lead_activities", "crm");
                 });
 
             modelBuilder.Entity("Crm.Domain.CrmLeadIntake", b =>
@@ -2150,6 +2220,15 @@ namespace Crm.Infrastructure.Persistence.Migrations.InitialCrm
                         .WithMany()
                         .HasForeignKey("ConvertedClientId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Crm.Domain.CrmLeadActivity", b =>
+                {
+                    b.HasOne("Crm.Domain.CrmLead", null)
+                        .WithMany()
+                        .HasForeignKey("LeadId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Crm.Domain.CrmLeadIntake", b =>
