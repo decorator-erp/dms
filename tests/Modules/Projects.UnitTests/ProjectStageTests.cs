@@ -101,4 +101,46 @@ public class ProjectStageTests
         Assert.True(result.IsFailure);
         Assert.Equal(StageErrors.NegativeCost, result.Error);
     }
+
+    [Fact]
+    public void Reject_KeepsExistingNotes_AndAddsTheReason()
+    {
+        var stage = ProjectStage.Create("Design", 1, Guid.NewGuid(), notes: "Client prefers oak");
+
+        stage.Reject("missing drawings");
+
+        Assert.Equal("Client prefers oak\n\nRejected: missing drawings", stage.Notes);
+    }
+
+    [Fact]
+    public void Reopen_FromRejected_ReturnsToActive()
+    {
+        ProjectStage stage = CreateStage();
+        stage.Reject("missing drawings");
+
+        Result result = stage.Reopen();
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(StageStatus.Active, stage.Status);
+    }
+
+    [Fact]
+    public void Reopen_AnActiveStage_IsRejected()
+    {
+        Result result = CreateStage().Reopen();
+
+        Assert.Equal(StageErrors.InvalidStatusTransition, result.Error);
+    }
+
+    [Fact]
+    public void MarkStarted_KeepsTheFirstDate()
+    {
+        ProjectStage stage = CreateStage();
+        var first = new DateTime(2026, 12, 1, 8, 0, 0, DateTimeKind.Utc);
+
+        stage.MarkStarted(first);
+        stage.MarkStarted(first.AddDays(3));
+
+        Assert.Equal(first, stage.ActualStartDate);
+    }
 }

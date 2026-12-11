@@ -15,6 +15,10 @@ public sealed record AssignProjectTaskCommand(Guid ProjectId, Guid TaskId, strin
 
 public sealed record StartProjectTaskCommand(Guid ProjectId, Guid TaskId, string UserId) : ICommand, IProjectScoped, IRequiresProjectEditor;
 
+/// <summary>The worker sends an in-progress task to review (PendingApproval). A reviewer then completes or rejects it.</summary>
+public sealed record SubmitProjectTaskForReviewCommand(Guid ProjectId, Guid TaskId, string UserId)
+    : ICommand, IProjectScoped, IRequiresProjectEditor;
+
 public sealed record CompleteProjectTaskCommand(Guid ProjectId, Guid TaskId, string UserId) : ICommand, IProjectScoped, IRequiresProjectEditor;
 
 public sealed record RejectProjectTaskCommand(Guid ProjectId, Guid TaskId, string UserId, string Reason)

@@ -146,6 +146,75 @@ public sealed class ProjectGateStateTests(ProjectsApplicationFixture fixture)
         Assert.Equal(Domain.StageStatus.Rejected, await StageStatusAsync(stageId));
     }
 
+    /// <summary>Review loop and rejected stages: the first task started dates the stage; a task goes InProgress ->
+    /// PendingApproval -> Completed; a rejected stage refuses task work (409 <c>projects.tasks.StageRejected</c>)
+    /// and keeps its notes, until it is reopened.</summary>
+    [Fact]
+    public async Task ReviewLoop_AndARejectedStage_RefusesWorkUntilReopened()
+    {
+        (ScopeTestProject p, Guid stageId, Guid[] tasks) = await StageProjectWithTasksAsync("review", 2);
+
+        await ReadyAsync(p, tasks[0]);
+        await using (AsyncServiceScope scope = fixture.CreateScope())
+        {
+            Assert.NotNull(await scope.ServiceProvider.GetRequiredService<ProjectsDbContext>().ProjectStages.AsNoTracking()
+                .Where(s => s.Id == stageId).Select(s => s.ActualStartDate).SingleAsync());
+        }
+
+        await ExpectOkAsync(p, new SubmitProjectTaskForReviewCommand(p.ProjectId, tasks[0], p.OfficeUserId));
+        Assert.Equal(Domain.ProjectTaskStatus.PendingApproval, await TaskStatusAsync(tasks[0]));
+        await ExpectOkAsync(p, new CompleteProjectTaskCommand(p.ProjectId, tasks[0], p.OfficeUserId));
+        Assert.Equal(Domain.ProjectTaskStatus.Completed, await TaskStatusAsync(tasks[0]));
+
+        await ExpectOkAsync(p, new RejectProjectStageCommand(p.ProjectId, stageId, p.OfficeUserId, "Redo"));
+        AssertError(await RunAsync(p, new StartProjectTaskCommand(p.ProjectId, tasks[1], p.OfficeUserId)),
+            "projects.tasks.StageRejected", 409);
+        Assert.Equal(Domain.ProjectTaskStatus.Open, await TaskStatusAsync(tasks[1]));
+
+        await ExpectOkAsync(p, new ReopenProjectStageCommand(p.ProjectId, stageId, p.OfficeUserId));
+        Assert.Equal(Domain.StageStatus.Active, await StageStatusAsync(stageId));
+        await ExpectOkAsync(p, new StartProjectTaskCommand(p.ProjectId, tasks[1], p.OfficeUserId));
+        AssertError(await RunAsync(p, new ReopenProjectStageCommand(p.ProjectId, stageId, p.OfficeUserId)),
+            "stages.InvalidStatusTransition", 409);
+    }
+
+    /// <summary>Template stage and task deletes: 409 while a project was built from them; otherwise their tasks,
+    /// sub-tasks and departments go with them instead of being orphaned.</summary>
+    [Fact]
+    public async Task TemplateStageAndTaskDelete_RefuseWhenUsed_AndRemoveChildren()
+    {
+        (Guid used, IReadOnlyList<SeededStage> usedStages) = await ScopeOfWorkSeeding.CreateTemplateAsync(fixture, "tpl-stage-used", (decimal?)null);
+        await ScopeOfWorkSeeding.AddTasksAndDepartmentAsync(fixture, usedStages[0].Id, 1);
+        await ScopeOfWorkSeeding.CreateProjectAsync(fixture, "tpl-stage-used", stageTemplateId: used);
+        (_, IReadOnlyList<SeededStage> free) = await ScopeOfWorkSeeding.CreateTemplateAsync(fixture, "tpl-stage-free", null, null);
+        await ScopeOfWorkSeeding.AddTasksAndDepartmentAsync(fixture, free[0].Id, 2);
+        await ScopeOfWorkSeeding.AddTasksAndDepartmentAsync(fixture, free[1].Id, 2);
+
+        await using AsyncServiceScope scope = fixture.CreateScope();
+        IServiceProvider sp = scope.ServiceProvider;
+        ProjectsDbContext db = sp.GetRequiredService<ProjectsDbContext>();
+        ICommandHandler<Contracts.Templates.DeleteStageCommand> deleteStage =
+            sp.GetRequiredService<ICommandHandler<Contracts.Templates.DeleteStageCommand>>();
+        ICommandHandler<Contracts.Templates.DeleteStageTaskCommand> deleteTask =
+            sp.GetRequiredService<ICommandHandler<Contracts.Templates.DeleteStageTaskCommand>>();
+
+        AssertError(await deleteStage.HandleAsync(new Contracts.Templates.DeleteStageCommand(usedStages[0].Id)),
+            "stages.TemplateStageInUse", 409);
+        Guid usedTask = await db.StageTasks.AsNoTracking().Where(t => t.StageId == usedStages[0].Id).Select(t => t.Id).FirstAsync();
+        AssertError(await deleteTask.HandleAsync(new Contracts.Templates.DeleteStageTaskCommand(usedTask)),
+            "stage_tasks.TemplateInUse", 409);
+
+        Guid[] freeTasks = await db.StageTasks.AsNoTracking().Where(t => t.StageId == free[0].Id).Select(t => t.Id).ToArrayAsync();
+        Assert.True((await deleteStage.HandleAsync(new Contracts.Templates.DeleteStageCommand(free[0].Id))).IsSuccess);
+        Assert.False(await db.StageTasks.AnyAsync(t => t.StageId == free[0].Id));
+        Assert.False(await db.StageSubTasks.AnyAsync(st => freeTasks.Contains(st.StageTaskId)));
+        Assert.False(await db.StageDepartments.AnyAsync(d => d.StageId == free[0].Id));
+
+        Guid oneTask = await db.StageTasks.AsNoTracking().Where(t => t.StageId == free[1].Id).Select(t => t.Id).FirstAsync();
+        Assert.True((await deleteTask.HandleAsync(new Contracts.Templates.DeleteStageTaskCommand(oneTask))).IsSuccess);
+        Assert.False(await db.StageSubTasks.AnyAsync(st => st.StageTaskId == oneTask));
+    }
+
     /// <summary>B-P-M7: an approval gate's approval is requested under an id derived from the gate id, so the two stay
     /// bound even when the gate's own save fails after Approvals committed.</summary>
     [Fact]

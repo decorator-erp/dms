@@ -94,11 +94,23 @@ internal sealed class StartProjectTaskCommandHandler(
             return live;
         }
 
+        // The stage row is already held (stage before task, R1-2).
+        ProjectStage? stage = task.ProjectStageId is { } startStageId
+            ? await db.ProjectStages.FirstOrDefaultAsync(s => s.Id == startStageId, ct)
+            : null;
+        if (stage?.Status == Domain.StageStatus.Rejected)
+        {
+            return Domain.TaskErrors.StageRejected;
+        }
+
         Result result = task.Start();
         if (result.IsFailure)
         {
             return result;
         }
+
+        // The first task started is when work on the stage really began.
+        stage?.MarkStarted(task.StartedAtUtc!.Value);
 
         db.Outbox().Enqueue(new ProjectTaskStartedIntegrationEvent(
             Guid.NewGuid(), task.ProjectId, task.Id, task.Name, task.AssignedToId, DateTimeOffset.UtcNow));
@@ -154,6 +166,11 @@ internal sealed class CompleteProjectTaskCommandHandler(
             return Domain.TaskErrors.GatesNotSatisfied;
         }
 
+        if (await TaskStages.IsRejectedAsync(db, task.ProjectStageId, ct))
+        {
+            return Domain.TaskErrors.StageRejected;
+        }
+
         // P14: recount the required sub-tasks first, so a row counted under the old all-sub-tasks rule (or before
         // a sub-task's IsRequired changed) is judged by the current rule.
         await ManualSubTasks.RecountAsync(db, task, ct);
@@ -175,6 +192,61 @@ internal sealed class CompleteProjectTaskCommandHandler(
 }
 
 /// <summary>P7: the reason is free text with a ceiling.</summary>
+/// <summary>The worker hands an in-progress task to review. Same actor rule as start and complete (R1-1); the
+/// stage must not be rejected; required sub-tasks must be done (<see cref="Domain.ProjectTask.SubmitForReview"/>).</summary>
+internal sealed class SubmitProjectTaskForReviewCommandHandler(
+    ProjectsDbContext db, BuildingBlocks.ICurrentUser currentUser, IProjectAccessLevelReader levels, IHrDirectory hrDirectory)
+    : ICommandHandler<SubmitProjectTaskForReviewCommand>
+{
+    public async Task<Result> HandleAsync(SubmitProjectTaskForReviewCommand command, CancellationToken ct = default)
+    {
+        ProjectTask? task = await ProjectWriteLock.LockStageThenTaskForWriteAsync(db, command.ProjectId, command.TaskId, ct)
+            ? await db.ProjectTasks.FirstOrDefaultAsync(t => t.Id == command.TaskId && t.ProjectId == command.ProjectId, ct)
+            : null;
+        if (task is null)
+        {
+            return Domain.TaskErrors.NotFound;
+        }
+
+        Result actor = await TaskExecutors.EnsureMayExecuteAsync(
+            currentUser, levels, hrDirectory, command.ProjectId, task.ProjectStageId, task.AssignedToId, command.UserId, ct);
+        if (actor.IsFailure)
+        {
+            return actor;
+        }
+
+        Result live = await ProjectLiveness.EnsureWritableAsync(db, command.ProjectId, ct);
+        if (live.IsFailure)
+        {
+            return live;
+        }
+
+        if (await TaskStages.IsRejectedAsync(db, task.ProjectStageId, ct))
+        {
+            return Domain.TaskErrors.StageRejected;
+        }
+
+        await ManualSubTasks.RecountAsync(db, task, ct);
+
+        Result result = task.SubmitForReview();
+        if (result.IsFailure)
+        {
+            return result;
+        }
+
+        ProjectActivities.Task(db, command.UserId, AuditAction.Update, task, $"Sent task '{task.Name}' to review");
+        await db.SaveChangesAsync(ct);
+        return Result.Success();
+    }
+}
+
+internal static class TaskStages
+{
+    public static async Task<bool> IsRejectedAsync(ProjectsDbContext db, Guid? stageId, CancellationToken ct) =>
+        stageId is { } id
+        && await db.ProjectStages.AsNoTracking().AnyAsync(s => s.Id == id && s.Status == Domain.StageStatus.Rejected, ct);
+}
+
 internal sealed class RejectProjectTaskCommandValidator : AbstractValidator<RejectProjectTaskCommand>
 {
     public RejectProjectTaskCommandValidator() => RuleFor(x => x.Reason).MaximumLength(2000);

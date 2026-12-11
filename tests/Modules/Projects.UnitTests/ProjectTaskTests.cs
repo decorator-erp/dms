@@ -154,4 +154,52 @@ public class ProjectTaskTests
         Assert.True(result.IsSuccess);
         Assert.Equal(ProjectTaskStatus.Open, task.Status);
     }
+
+    [Fact]
+    public void SubmitForReview_FromInProgress_MovesToPendingApproval_AndCanBeCompleted()
+    {
+        ProjectTask task = CreateOpenTask();
+        task.Start();
+
+        Result submitted = task.SubmitForReview();
+        Result completed = task.Complete();
+
+        Assert.True(submitted.IsSuccess);
+        Assert.True(completed.IsSuccess);
+        Assert.Equal(ProjectTaskStatus.Completed, task.Status);
+    }
+
+    [Fact]
+    public void SubmitForReview_FromOpen_IsRejected()
+    {
+        Result result = CreateOpenTask().SubmitForReview();
+
+        Assert.Equal(TaskErrors.InvalidStatusTransition, result.Error);
+    }
+
+    [Fact]
+    public void SubmitForReview_WithIncompleteRequiredSubTasks_IsRejected()
+    {
+        ProjectTask task = CreateOpenTask();
+        task.Start();
+        task.RecalculateSubTaskProgress(1, 2);
+
+        Result result = task.SubmitForReview();
+
+        Assert.Equal(TaskErrors.SubTasksIncomplete, result.Error);
+    }
+
+    [Fact]
+    public void Reject_FromPendingApproval_KeepsNotes()
+    {
+        ProjectTask task = CreateOpenTask();
+        task.Update("Pour foundation", null, "Use C30", TaskPriority.Medium, 1m, 1, null);
+        task.Start();
+        task.SubmitForReview();
+
+        task.Reject("cracks");
+
+        Assert.Equal(ProjectTaskStatus.Rejected, task.Status);
+        Assert.Equal("Use C30\n\nRejected: cracks", task.Notes);
+    }
 }

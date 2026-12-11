@@ -117,9 +117,28 @@ internal sealed class ProjectTask : Entity, IAuditable
         return Result.Success();
     }
 
-    public Result Complete()
+    /// <summary>The worker hands the task to a reviewer. Only from InProgress, and only once every required
+    /// sub-task is done, the same bar <see cref="Complete"/> sets. The reviewer then completes or rejects it.</summary>
+    public Result SubmitForReview()
     {
         if (Status != ProjectTaskStatus.InProgress)
+        {
+            return TaskErrors.InvalidStatusTransition;
+        }
+
+        if (CompletedSubTasks < TotalSubTasks)
+        {
+            return TaskErrors.SubTasksIncomplete;
+        }
+
+        Status = ProjectTaskStatus.PendingApproval;
+        return Result.Success();
+    }
+
+    /// <summary>From InProgress (no review) or PendingApproval (the reviewer approves).</summary>
+    public Result Complete()
+    {
+        if (Status is not (ProjectTaskStatus.InProgress or ProjectTaskStatus.PendingApproval))
         {
             return TaskErrors.InvalidStatusTransition;
         }
@@ -143,7 +162,7 @@ internal sealed class ProjectTask : Entity, IAuditable
         }
 
         Status = ProjectTaskStatus.Rejected;
-        Notes = reason;
+        Notes = WorkNotes.AppendRejection(Notes, reason);
         AddDomainEvent(new ProjectTaskRejectedDomainEvent(Id, ProjectId, Name, AssignedToId));
         return Result.Success();
     }

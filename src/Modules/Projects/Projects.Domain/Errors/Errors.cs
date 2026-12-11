@@ -130,6 +130,10 @@ internal static class TaskErrors
     public static readonly Error StageCompleted = Error.Conflict(
         "projects.tasks.StageCompleted", "The task's stage is completed, so the task cannot be reopened.");
 
+    /// <summary>No work starts, goes to review or completes while its stage is rejected. Reopen the stage first.</summary>
+    public static readonly Error StageRejected = Error.Conflict(
+        "projects.tasks.StageRejected", "The task's stage was rejected. Reopen the stage before working on its tasks.");
+
     public static readonly Error AssigneeNotFound = Error.NotFound(
         "projects.tasks.AssigneeNotFound", "The assignee was not found or is not active.");
 
@@ -239,6 +243,14 @@ internal static class TemplateEntityErrors
     public static readonly Error StageNotFound = Error.NotFound("stages.TemplateStageNotFound", "Template stage was not found.");
 
     public static readonly Error StageTaskNotFound = Error.NotFound("stage_tasks.TemplateNotFound", "Template stage task was not found.");
+
+    /// <summary>A project stage was built from this template stage, so deleting it would orphan the link.</summary>
+    public static readonly Error StageInUse = Error.Conflict(
+        "stages.TemplateStageInUse", "A project was built from this stage, so it cannot be deleted.");
+
+    /// <summary>A project task was built from this template task, so deleting it would orphan the link.</summary>
+    public static readonly Error StageTaskInUse = Error.Conflict(
+        "stage_tasks.TemplateInUse", "A project was built from this task, so it cannot be deleted.");
 
     public static readonly Error StageSubTaskNotFound = Error.NotFound(
         "stage_sub_tasks.TemplateNotFound", "Template stage sub-task was not found.");
