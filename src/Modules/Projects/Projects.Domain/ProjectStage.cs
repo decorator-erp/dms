@@ -99,10 +99,27 @@ internal sealed class ProjectStage : Entity, IAuditable
         }
 
         Status = StageStatus.Rejected;
-        Notes = reason;
+        Notes = WorkNotes.AppendRejection(Notes, reason);
         AddDomainEvent(new ProjectStageRejectedDomainEvent(Id, ProjectId, Name));
         return Result.Success();
     }
+
+    /// <summary>A rejected stage goes back to Active so its work can be redone. The rejection stays in
+    /// <see cref="Notes"/>; <see cref="ActualEndDate"/> and <see cref="CompletedById"/> were never set by a reject.</summary>
+    public Result Reopen()
+    {
+        if (Status != StageStatus.Rejected)
+        {
+            return StageErrors.InvalidStatusTransition;
+        }
+
+        Status = StageStatus.Active;
+        return Result.Success();
+    }
+
+    /// <summary>Records when work on the stage really began: the first task started in it. Later starts keep
+    /// the first date. Unlock sets it too, for a stage that was held behind a gate.</summary>
+    public void MarkStarted(DateTime startedAtUtc) => ActualStartDate ??= startedAtUtc;
 
     /// <summary>NP2: an <c>Unlock</c>-trigger gate may lock this stage only while it is Active or already Locked.</summary>
     public bool IsLockable => Status is StageStatus.Active or StageStatus.Locked;

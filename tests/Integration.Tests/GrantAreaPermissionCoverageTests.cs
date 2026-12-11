@@ -41,6 +41,9 @@ public sealed class GrantAreaPermissionCoverageTests(ApiFixture fixture)
         // The caller's own assigned work, filtered by the guard; on a grant-only request membership is ignored, and
         // a grantee is never on the granted project (AlreadyMember), so a grant adds nothing to it.
         "Crm.Contracts.MyWork.GetMyGatheringWorkQuery",
+        // Only tasks assigned to the caller's own employee record, and an assignee already reaches the task's
+        // project (P6), so a grant cannot widen it.
+        "Projects.Contracts.Tasks.GetMyTasksQuery",
     ];
 
     /// <summary>Global, read-only reference data with no project content, reviewed one by one: the site-survey form

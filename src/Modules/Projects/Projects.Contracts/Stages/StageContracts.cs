@@ -39,6 +39,10 @@ public sealed record CompleteProjectStageCommand(Guid ProjectId, Guid StageId, s
 public sealed record RejectProjectStageCommand(Guid ProjectId, Guid StageId, string UserId, string Reason)
     : ICommand, IProjectScoped, IRequiresProjectManager;
 
+/// <summary>A rejected stage goes back to Active so its tasks can be worked again.</summary>
+public sealed record ReopenProjectStageCommand(Guid ProjectId, Guid StageId, string UserId)
+    : ICommand, IProjectScoped, IRequiresProjectManager;
+
 public sealed record GetProjectStageQuery(Guid ProjectId, Guid StageId, string UserId)
     : IQuery<ProjectStageResponse>, IProjectScoped;
 

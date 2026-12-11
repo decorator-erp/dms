@@ -83,6 +83,14 @@ internal sealed class StageEndpoints : IEndpoint
                 new RejectProjectStageCommand(projectId, stageId, currentUser.UserId!, request.Reason), ct);
             return result.Match(Results.NoContent, r => r.ToProblem());
         }).RequirePermission(ProjectsPermissions.Stages.Reject);
+
+        group.MapPost("/{stageId:guid}/reopen", async (
+            Guid projectId, Guid stageId, ICurrentUser currentUser,
+            ICommandHandler<ReopenProjectStageCommand> handler, CancellationToken ct) =>
+        {
+            Result result = await handler.HandleAsync(new ReopenProjectStageCommand(projectId, stageId, currentUser.UserId!), ct);
+            return result.Match(Results.NoContent, r => r.ToProblem());
+        }).RequirePermission(ProjectsPermissions.Stages.Reject);
     }
 
     private sealed record RejectStageRequest(string Reason);

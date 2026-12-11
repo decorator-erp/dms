@@ -95,6 +95,15 @@ internal sealed class TaskEndpoints : IEndpoint
             return result.Match(Results.NoContent, r => r.ToProblem());
         }).RequireAnyPermission(ProjectsPermissions.StageTasks.Manage, ProjectsPermissions.StageTasks.Complete); // baseline v5: execution
 
+        group.MapPost("/{taskId:guid}/submit-review", async (
+            Guid projectId, Guid taskId, ICurrentUser currentUser,
+            ICommandHandler<SubmitProjectTaskForReviewCommand> handler, CancellationToken ct) =>
+        {
+            Result result = await handler.HandleAsync(
+                new SubmitProjectTaskForReviewCommand(projectId, taskId, currentUser.UserId!), ct);
+            return result.Match(Results.NoContent, r => r.ToProblem());
+        }).RequireAnyPermission(ProjectsPermissions.StageTasks.Manage, ProjectsPermissions.StageTasks.Complete);
+
         group.MapPost("/{taskId:guid}/complete", async (
             Guid projectId, Guid taskId, ICurrentUser currentUser,
             ICommandHandler<CompleteProjectTaskCommand> handler, CancellationToken ct) =>

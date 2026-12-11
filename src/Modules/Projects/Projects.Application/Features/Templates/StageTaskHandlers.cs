@@ -62,6 +62,13 @@ internal sealed class DeleteStageTaskCommandHandler(ProjectsDbContext db) : ICom
             return Domain.TemplateEntityErrors.StageTaskNotFound;
         }
 
+        // A project task keeps a link to the template task it was built from: never orphan it.
+        if (await db.ProjectTasks.AnyAsync(pt => pt.StageTaskId == task.Id, ct))
+        {
+            return Domain.TemplateEntityErrors.StageTaskInUse;
+        }
+
+        db.StageSubTasks.RemoveRange(await db.StageSubTasks.Where(st => st.StageTaskId == task.Id).ToListAsync(ct));
         db.StageTasks.Remove(task);
         await db.SaveChangesAsync(ct);
         return Result.Success();

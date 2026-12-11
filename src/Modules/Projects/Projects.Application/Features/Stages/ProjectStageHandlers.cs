@@ -128,6 +128,39 @@ internal sealed class RejectProjectStageCommandHandler(ProjectsDbContext db) : I
     }
 }
 
+/// <summary>Before this, a rejected stage had no way back: its tasks could still be started and completed, but
+/// the stage itself could never complete. Reopening returns it to Active; the task handlers refuse work on a
+/// stage while it is rejected (<see cref="Domain.TaskErrors.StageRejected"/>).</summary>
+internal sealed class ReopenProjectStageCommandHandler(ProjectsDbContext db) : ICommandHandler<ReopenProjectStageCommand>
+{
+    public async Task<Result> HandleAsync(ReopenProjectStageCommand command, CancellationToken ct = default)
+    {
+        ProjectStage? stage = await ProjectWriteLock.LockStageForWriteAsync(db, command.ProjectId, command.StageId, ct)
+            ? await db.ProjectStages.FirstOrDefaultAsync(s => s.Id == command.StageId && s.ProjectId == command.ProjectId, ct)
+            : null;
+        if (stage is null)
+        {
+            return Domain.StageErrors.NotFound;
+        }
+
+        Result live = await ProjectLiveness.EnsureWritableAsync(db, command.ProjectId, ct);
+        if (live.IsFailure)
+        {
+            return live;
+        }
+
+        Result result = stage.Reopen();
+        if (result.IsFailure)
+        {
+            return result;
+        }
+
+        ProjectActivities.Stage(db, command.UserId, AuditAction.Update, stage, $"Reopened stage '{stage.Name}'");
+        await db.SaveChangesAsync(ct);
+        return Result.Success();
+    }
+}
+
 internal sealed class GetProjectStageQueryHandler(ProjectsDbContext db)
     : IQueryHandler<GetProjectStageQuery, ProjectStageResponse>
 {

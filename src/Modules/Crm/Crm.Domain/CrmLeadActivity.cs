@@ -36,15 +36,22 @@ internal sealed class CrmLeadActivity : Entity, IAuditable
 
         return new CrmLeadActivity
         {
-            LeadId = leadId, Kind = kind, Body = body.Trim(), ActorEmployeeId = actorEmployeeId,
+            LeadId = leadId,
+            Kind = kind,
+            Body = body.Trim(),
+            ActorEmployeeId = actorEmployeeId,
         };
     }
 
     public static CrmLeadActivity StatusChanged(Guid leadId, LeadStatus from, LeadStatus to, string? reason, Guid? actorEmployeeId) =>
         new()
         {
-            LeadId = leadId, Kind = LeadActivityKind.StatusChanged, FromStatus = from, ToStatus = to,
-            Body = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim(), ActorEmployeeId = actorEmployeeId,
+            LeadId = leadId,
+            Kind = LeadActivityKind.StatusChanged,
+            FromStatus = from,
+            ToStatus = to,
+            Body = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim(),
+            ActorEmployeeId = actorEmployeeId,
         };
 
     public static CrmLeadActivity FollowUpSet(Guid leadId, DateTime? atUtc, Guid? actorEmployeeId) =>

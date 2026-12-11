@@ -77,6 +77,18 @@ internal sealed class DeleteStageCommandHandler(ProjectsDbContext db) : ICommand
             return Domain.TemplateEntityErrors.StageNotFound;
         }
 
+        // A project stage keeps a link to the template stage it was built from: never orphan it.
+        if (await db.ProjectStages.AnyAsync(ps => ps.StageId == stage.Id, ct))
+        {
+            return Domain.TemplateEntityErrors.StageInUse;
+        }
+
+        // Tasks and sub-tasks have no database cascade from the stage, so remove them here, as the template delete does.
+        List<StageTask> tasks = await db.StageTasks.Where(t => t.StageId == stage.Id).ToListAsync(ct);
+        List<Guid> taskIds = [.. tasks.Select(t => t.Id)];
+        db.StageSubTasks.RemoveRange(await db.StageSubTasks.Where(st => taskIds.Contains(st.StageTaskId)).ToListAsync(ct));
+        db.StageTasks.RemoveRange(tasks);
+        db.StageDepartments.RemoveRange(await db.StageDepartments.Where(d => d.StageId == stage.Id).ToListAsync(ct));
         db.Stages.Remove(stage);
         await db.SaveChangesAsync(ct);
         return Result.Success();
