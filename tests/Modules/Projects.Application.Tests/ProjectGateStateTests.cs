@@ -178,6 +178,39 @@ public sealed class ProjectGateStateTests(ProjectsApplicationFixture fixture)
             "stages.InvalidStatusTransition", 409);
     }
 
+    /// <summary>My work: the caller's assigned open tasks across projects, with project and stage names; a cancelled
+    /// task drops off; a user with no employee record gets an empty list.</summary>
+    [Fact]
+    public async Task MyTasks_ListsTheCallersOpenAssignedTasks()
+    {
+        (ScopeTestProject p, Guid stageId, Guid[] tasks) = await StageProjectWithTasksAsync("mine", 3);
+        Guid employeeId;
+        string userId;
+        await using (AsyncServiceScope hire = fixture.CreateScope())
+        {
+            (employeeId, userId) = await HrTestSeeding.HireEmployeeAsync(hire.ServiceProvider, $"mine-{Guid.NewGuid():N}@example.com");
+        }
+
+        foreach (Guid task in tasks)
+        {
+            await ExpectOkAsync(p, new AssignProjectTaskCommand(p.ProjectId, task, p.OfficeUserId, employeeId));
+        }
+
+        await ExpectOkAsync(p, new CancelProjectTaskCommand(p.ProjectId, tasks[2], p.OfficeUserId));
+
+        await using AsyncServiceScope scope = fixture.CreateScope();
+        IQueryHandler<GetMyTasksQuery, IReadOnlyList<MyTaskResponse>> mine =
+            scope.ServiceProvider.GetRequiredService<IQueryHandler<GetMyTasksQuery, IReadOnlyList<MyTaskResponse>>>();
+        IReadOnlyList<MyTaskResponse> list = (await mine.HandleAsync(new GetMyTasksQuery(userId))).Value!;
+
+        Assert.Equal(new[] { tasks[0], tasks[1] }.Order(), list.Select(t => t.Id).Order());
+        Assert.All(list, t => Assert.Equal(stageId, t.ProjectStageId));
+        Assert.All(list, t => Assert.False(string.IsNullOrEmpty(t.ProjectName)));
+        Assert.All(list, t => Assert.False(string.IsNullOrEmpty(t.StageName)));
+
+        Assert.Empty((await mine.HandleAsync(new GetMyTasksQuery("no-employee-" + Guid.NewGuid()))).Value!);
+    }
+
     /// <summary>Template stage and task deletes: 409 while a project was built from them; otherwise their tasks,
     /// sub-tasks and departments go with them instead of being orphaned.</summary>
     [Fact]
