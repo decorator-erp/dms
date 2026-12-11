@@ -10,7 +10,7 @@ namespace Crm.Contracts;
 /// <c>docs/adding-a-module.md</c>'s cross-module-write pattern.
 /// </summary>
 public sealed record LeadConvertedIntegrationEvent(
-    Guid EventId, Guid LeadId, Guid ClientId, DateTimeOffset OccurredAtUtc) : IIntegrationEvent;
+    Guid EventId, Guid LeadId, Guid ClientId, DateTimeOffset OccurredAtUtc, Guid? ProjectId = null) : IIntegrationEvent;
 
 /// <summary>Published whenever a <c>Client</c> row is created, which is <c>CreateClientCommand</c> and
 /// nothing else — lead conversion requires an existing client and does not publish this. Carries

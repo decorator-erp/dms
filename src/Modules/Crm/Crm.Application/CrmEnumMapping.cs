@@ -32,6 +32,9 @@ internal static class CrmEnumMapping
     public static Domain.LeadStatus ToDomain(Contracts.LeadStatus value) => (Domain.LeadStatus)value;
     public static Contracts.LeadStatus ToContracts(Domain.LeadStatus value) => (Contracts.LeadStatus)value;
 
+    public static Domain.LeadActivityKind ToDomain(Contracts.LeadActivityKind value) => (Domain.LeadActivityKind)value;
+    public static Contracts.LeadActivityKind ToContracts(Domain.LeadActivityKind value) => (Contracts.LeadActivityKind)value;
+
     public static Domain.MeetingStatus ToDomain(Contracts.MeetingStatus value) => (Domain.MeetingStatus)value;
     public static Contracts.MeetingStatus ToContracts(Domain.MeetingStatus value) => (Contracts.MeetingStatus)value;
 

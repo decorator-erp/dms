@@ -20,6 +20,7 @@ internal sealed class CrmDbContext(DbContextOptions<CrmDbContext> options) : DbC
     public DbSet<CrmContact> CrmContacts => Set<CrmContact>();
     public DbSet<CrmLead> CrmLeads => Set<CrmLead>();
     public DbSet<CrmLeadIntake> CrmLeadIntakes => Set<CrmLeadIntake>();
+    public DbSet<CrmLeadActivity> CrmLeadActivities => Set<CrmLeadActivity>();
     public DbSet<CrmLeadIntakeResidential> CrmLeadIntakeResidentials => Set<CrmLeadIntakeResidential>();
     public DbSet<CrmMeeting> CrmMeetings => Set<CrmMeeting>();
     public DbSet<CrmMeetingSlot> CrmMeetingSlots => Set<CrmMeetingSlot>();

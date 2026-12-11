@@ -92,6 +92,25 @@ internal static class CrmLeadErrors
     public static readonly Error OwnerNotFound = Error.BadRequest(
         "crm.leads.OwnerNotFound", "The owner must be an active employee.");
 
+    public static readonly Error StatusMoveNotAllowed = Error.Conflict(
+        "crm.leads.StatusMoveNotAllowed", "A lead can't move to that status from its current one.");
+
+    public static readonly Error LostReasonRequired = Error.BadRequest(
+        "crm.leads.LostReasonRequired", "Say why the lead was lost.");
+
+    public static readonly Error NotQualified = Error.Conflict(
+        "crm.leads.NotQualified", "Only a qualified lead can be converted.");
+
+    public static readonly Error FollowUpOnClosedLead = Error.Conflict(
+        "crm.leads.FollowUpOnClosedLead", "A won or lost lead has no follow-up.");
+
+    public static readonly Error ConversionProgressConflict = Error.Conflict(
+        "crm.leads.ConversionProgressConflict",
+        "Another conversion of this lead already created a different client, project or site. Reload and resume it.");
+
+    public static readonly Error ActivityBodyRequired = Error.BadRequest(
+        "crm.leads.ActivityBodyRequired", "Write something to log.");
+
     public static readonly Error ResidentialWithoutSector = Error.BadRequest(
         "crm.leads.ResidentialWithoutSector",
         "Residential intake details can only be sent when the sector is Residential.");

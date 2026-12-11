@@ -30,7 +30,7 @@ public sealed partial class LeadIntakeReviewTests
         Assert.Equal("crm.clients.NotFound", result.Error.Code);
         CrmLeadResponse lead = (await sp.GetRequiredService<IQueryHandler<GetCrmLeadByIdQuery, CrmLeadResponse>>()
             .HandleAsync(new GetCrmLeadByIdQuery(leadId))).Value!;
-        Assert.Equal(LeadStatus.New, lead.Status);
+        Assert.Equal(LeadStatus.Qualified, lead.Status); // CRM-R1: qualified by ConvertAsync, then left as it was.
         Assert.Null(lead.ConvertedClientId);
         Assert.Equal(0, await CountLeadConvertedEventsAsync(leadId));
     }

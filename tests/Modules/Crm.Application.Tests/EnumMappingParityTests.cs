@@ -19,6 +19,7 @@ public class EnumMappingParityTests
         yield return [typeof(Crm.Contracts.ContactRole), typeof(Domain.ContactRole)];
         yield return [typeof(Crm.Contracts.LeadSource), typeof(Domain.LeadSource)];
         yield return [typeof(Crm.Contracts.LeadStatus), typeof(Domain.LeadStatus)];
+        yield return [typeof(Crm.Contracts.LeadActivityKind), typeof(Domain.LeadActivityKind)];
         yield return [typeof(Crm.Contracts.MeetingStatus), typeof(Domain.MeetingStatus)];
         yield return [typeof(Crm.Contracts.MeetingSlotStatus), typeof(Domain.MeetingSlotStatus)];
         yield return [typeof(Crm.Contracts.MeetingType), typeof(Domain.MeetingType)];

@@ -40,6 +40,14 @@ internal static class CrmEndpointActors
             : Result.Failure<Guid>(CrmAccessErrors.NotAnEmployee);
     }
 
+    /// <summary>CRM-R1: the caller's employee id for "who did this" stamps that may be empty — null when the
+    /// caller has no employee profile (an admin account), never a failure.</summary>
+    public static async Task<Guid?> OptionalEmployeeIdAsync(ICrmAccessGuard guard, string? appUserId, CancellationToken ct)
+    {
+        Result<Guid> id = await ResolveEmployeeIdAsync(guard, appUserId, ct);
+        return id.IsSuccess ? id.Value : null;
+    }
+
     public static async Task<Result<Guid>> ResolveContactIdAsync(ICrmAccessGuard guard, string? appUserId, CancellationToken ct)
     {
         if (appUserId is null)
